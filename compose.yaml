@@ -1,5 +1,6 @@
 services:
   discord-music-bot:
+    container_name: discordmusicbot
     build: .
     env_file: .env
     init: true
