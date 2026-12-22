@@ -16,7 +16,7 @@ The image includes yt-dlp. To update it, run `docker compose build --pull --no-c
 ## Run directly
 
 1. Install Node.js 22.12 or later. The project installs FFmpeg for audio transcoding.
-2. Install [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) 2025.11.12 or later and make sure `yt-dlp` is on your `PATH`. YouTube changes often, so update yt-dlp first if playback stops working.
+2. Install [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) 2026.12.12 or later and make sure `yt-dlp` is on your `PATH`. If you install it with pip, pipx, or uv, install `yt-dlp[default]`, because YouTube cookies need its extra components. YouTube changes often, so update yt-dlp first if playback stops working.
 3. Create a `.env` file with `TOKEN` and `CLIENTID` from the Discord Developer Portal. If YouTube asks the bot to sign in, set `YTCOOKIES` there to the `Cookie` header from a signed-in YouTube session.
 4. Run `npm ci` and then `npm start`.
 

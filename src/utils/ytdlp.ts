@@ -33,11 +33,24 @@ function formatCookieFile(header: string) {
   return `# Netscape HTTP Cookie File\n${lines.join("\n")}\n`;
 }
 
+/**
+ * Describes whether YTCOOKIES is usable, without revealing any cookie values
+ */
+export function getCookieStatus(): string {
+  const header = process.env.YTCOOKIES;
+  if (!header) return "YTCOOKIES is not set";
+  const names = new Set(header.split(";").map((pair) => pair.split("=")[0].trim()));
+  const hasSession = ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"].some((name) => names.has(name));
+  if (!hasSession || !names.has("LOGIN_INFO")) {
+    return "YTCOOKIES is set, but it is missing the cookies of a signed-in YouTube account";
+  }
+  return "YTCOOKIES is set and has sign-in cookies";
+}
+
 function startYtDlp(args: string[]) {
   const options = [
     "--ignore-config",
     "--quiet",
-    "--no-warnings",
     // yt-dlp needs a JavaScript runtime for YouTube, so give it the one running the bot
     "--js-runtimes",
     `node:${process.execPath}`,
@@ -59,7 +72,7 @@ function startYtDlp(args: string[]) {
 
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-    stderr = (stderr + chunk).slice(-4_000);
+    stderr = (stderr + chunk).slice(-16_000);
   });
   child.once("close", () => {
     if (cookieDir) rmSync(cookieDir, { recursive: true, force: true });
