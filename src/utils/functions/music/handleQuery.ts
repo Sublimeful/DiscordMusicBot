@@ -18,10 +18,10 @@ export default async function handleQuery(
       embeds: [createEmbed(MessageType.error, result.error)],
     });
   }
-  const { songs, source } = result;
+  const { songs } = result;
   if (songs.length === 0) {
     return interaction.editReply({
-      embeds: [createEmbed(MessageType.error, `No playable songs found on ${source}.`)],
+      embeds: [createEmbed(MessageType.error, "No playable songs found on YouTube.")],
     });
   }
 
@@ -39,7 +39,7 @@ export default async function handleQuery(
   music.enqueue(songs);
   if (music.currentIndex === -1) music.jumpSong(firstAddedIndex);
 
-  const embed = createEmbed(MessageType.info, `Added ${songs.length} from ${source}`);
+  const embed = createEmbed(MessageType.info, `Added ${songs.length} from YouTube`);
   if (songs.length === 1) embed.setDescription(songs[0].title ?? songs[0].url);
   return interaction.editReply({ embeds: [embed] });
 }

@@ -5,7 +5,7 @@ import handleQuery from "../../utils/functions/music/handleQuery.ts";
 export default {
   data: new SlashCommandBuilder()
     .setName("play")
-    .setDescription("Search Audius for music or play a YouTube link")
+    .setDescription("Search YouTube for music or play a YouTube link")
     .addStringOption(
       new SlashCommandStringOption()
         .setName("query")

@@ -1,7 +1,6 @@
 import { StreamType } from "@discordjs/voice";
 import type { Readable } from "node:stream";
-import type { YouTubeVideo } from "play-dl";
-import { stream } from "play-dl";
+import { openYouTubeAudio, type YouTubeEntry } from "../utils/ytdlp.ts";
 
 export abstract class Song {
   public abstract get title(): string | undefined;
@@ -19,21 +18,18 @@ export class YTSong extends Song {
   }
 
   public get url() {
-    return this.info.url;
+    return `https://www.youtube.com/watch?v=${this.id}`;
   }
 
   public get id() {
-    return this.info.id || this.url;
+    return this.info.id;
   }
 
-  public constructor(private readonly info: YouTubeVideo) {
+  public constructor(private readonly info: YouTubeEntry) {
     super();
   }
 
   public async getStream() {
-    const audio = await stream(this.url);
-    const sourceType: string = audio.type;
-    const type = Object.values(StreamType).find((value) => value === sourceType);
-    return { stream: audio.stream, type: type ?? StreamType.Arbitrary };
+    return { stream: await openYouTubeAudio(this.url), type: StreamType.Arbitrary };
   }
 }
