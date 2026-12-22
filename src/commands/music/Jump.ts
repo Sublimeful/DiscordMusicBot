@@ -1,6 +1,5 @@
 import { SlashCommandBuilder, SlashCommandIntegerOption } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 import { MessageType, createEmbed } from "../../utils/Message.ts";
 
 export default {
@@ -15,9 +14,7 @@ export default {
         .setDescription("The index to jump to"),
     ),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-
-    const music = context.guild!.music!;
+    const music = context.guild.music!;
     const interaction = context.interaction;
 
     const index = interaction.options.getInteger("index")! - 1;

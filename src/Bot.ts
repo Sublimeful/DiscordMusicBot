@@ -1,22 +1,20 @@
-import { Client, GatewayIntentBits, REST, Routes } from "discord.js";
-import { Commands } from "./Commands.ts";
-
 import "dotenv/config";
+import { Client, GatewayIntentBits, REST, Routes } from "discord.js";
+import { setToken } from "play-dl";
+import { Commands } from "./Commands.ts";
 import InteractionCreate from "./events/InteractionCreate.ts";
 import Ready from "./events/Ready.ts";
 import VoiceStateUpdate from "./events/VoiceStateUpdate.ts";
 
-// Authorize play-dl
-import { setToken } from "play-dl";
-const ytCookies = process.env.YTCOOKIES ?? "";
-setToken({
-  youtube: {
-    cookie: ytCookies
-  }
-});
+const token = process.env.TOKEN;
+const clientId = process.env.CLIENTID;
+if (!token || !clientId) {
+  throw new Error("Set TOKEN and CLIENTID before starting the bot.");
+}
 
-const token = process.env.TOKEN ?? "";
-const clientId = process.env.CLIENTID ?? "";
+if (process.env.YTCOOKIES) {
+  await setToken({ youtube: { cookie: process.env.YTCOOKIES } });
+}
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
@@ -24,15 +22,11 @@ const client = new Client({
 
 const rest = new REST().setToken(token);
 
-(async () => {
-  await rest.put(Routes.applicationCommands(clientId), {
-    body: Commands.map((cmd) => cmd.data.toJSON()),
-  });
-})();
-
-// Bind events to listeners
 InteractionCreate(client);
 VoiceStateUpdate(client);
 Ready(client);
 
-client.login(token);
+await rest.put(Routes.applicationCommands(clientId), {
+  body: Commands.map((command) => command.data.toJSON()),
+});
+await client.login(token);

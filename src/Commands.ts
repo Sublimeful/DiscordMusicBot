@@ -1,3 +1,4 @@
+import { InteractionContextType } from "discord.js";
 import Clear from "./commands/music/Clear.ts";
 import Jump from "./commands/music/Jump.ts";
 import NowPlaying from "./commands/music/NowPlaying.ts";
@@ -23,8 +24,9 @@ export const Commands = [
   Remove,
   Radio,
 ];
-export const CommandsMap = new Map<string, any>();
-
-for (const cmd of Commands) {
-  CommandsMap.set(cmd.data.name, cmd);
+for (const command of Commands) {
+  command.data.setContexts(InteractionContextType.Guild);
 }
+export const CommandsMap = new Map(
+  Commands.map((command) => [command.data.name, command]),
+);

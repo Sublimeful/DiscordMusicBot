@@ -2,11 +2,14 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  CacheType,
   ChatInputCommandInteraction,
   ComponentType,
+  ContainerBuilder,
   EmbedBuilder,
+  MessageFlags,
+  MessageMentionOptions,
 } from "discord.js";
+import Debug from "../structures/Debug.ts";
 
 export enum MessageType {
   "info",
@@ -22,138 +25,84 @@ export function createEmbed(type: MessageType, message: string): EmbedBuilder {
   }
 }
 
-export function createStringListPagination(
-  interaction: ChatInputCommandInteraction<CacheType>,
+export async function createStringListPagination(
+  interaction: ChatInputCommandInteraction<"cached">,
   stringList: string[],
-  title = "No title",
+  title: string,
   emptyText = "Empty",
   stringsPerPage = 5,
   initialPage = 0,
-  timeout = 120000,
 ) {
-  const pages: EmbedBuilder[] = [];
-
-  if (stringList.length > 0) {
-    for (let i = 0; i < stringList.length; i += stringsPerPage) {
-      pages.push(
-        new EmbedBuilder()
-          .setTitle(title)
-          .setDescription(
-            stringList
-              .slice(i, i + Math.min(stringList.length - i, stringsPerPage))
-              .join("\n"),
-          ),
-      );
-    }
-  } else {
-    pages.push(new EmbedBuilder().setTitle(title).setDescription(emptyText));
+  const pages: string[] = [];
+  for (let index = 0; index < stringList.length; index += stringsPerPage) {
+    pages.push(stringList.slice(index, index + stringsPerPage).join("\n"));
   }
+  if (pages.length === 0) pages.push(emptyText);
 
-  createPagination(interaction, pages, initialPage, timeout);
-}
+  const allowedMentions: MessageMentionOptions = { parse: [] };
+  let page = Math.min(initialPage, pages.length - 1);
+  const renderPage = (disabled = false) => {
+    const container = new ContainerBuilder()
+      .setAccentColor(0x3498db)
+      .addTextDisplayComponents((text) => text.setContent(`## ${title}`))
+      .addTextDisplayComponents((text) => text.setContent(pages[page]));
 
-export async function createPagination(
-  interaction: ChatInputCommandInteraction<CacheType>,
-  pages: EmbedBuilder[],
-  initialPage = 0,
-  timeout = 120000,
-) {
-  if (!interaction.deferred) await interaction.deferReply().catch(() => {});
+    if (pages.length > 1) {
+      container
+        .addTextDisplayComponents((text) =>
+          text.setContent(`-# Page ${page + 1} of ${pages.length}`),
+        )
+        .addActionRowComponents(
+          new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+              .setStyle(ButtonStyle.Secondary)
+              .setLabel("Previous")
+              .setCustomId("Previous")
+              .setDisabled(disabled),
+            new ButtonBuilder()
+              .setStyle(ButtonStyle.Secondary)
+              .setLabel("Next")
+              .setCustomId("Next")
+              .setDisabled(disabled),
+          ),
+        );
+    }
 
-  let page = initialPage;
+    return { components: [container], allowedMentions };
+  };
 
-  const navigationButtons = [
-    new ButtonBuilder()
-      .setStyle(ButtonStyle.Primary)
-      .setLabel("Previous")
-      .setCustomId("Previous"),
-    new ButtonBuilder()
-      .setStyle(ButtonStyle.Primary)
-      .setLabel("Next")
-      .setCustomId("Next"),
-  ];
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    navigationButtons,
-  );
-
-  const currPage = await interaction
-    .editReply({
-      embeds: [
-        pages[page].setFooter({ text: `Page ${page + 1} / ${pages.length}` }),
-      ],
-      components: [row],
-    })
-    .catch(() => {});
-
-  // In some rare cases, the message `currPage` does not exist (ex: deleted)
-  // In that case, currPage would return null here
-  if (!currPage) return;
-
-  const collector = currPage.createMessageComponentCollector({
-    componentType: ComponentType.Button,
-    time: timeout,
+  const response = await interaction.reply({
+    ...renderPage(),
+    flags: MessageFlags.IsComponentsV2,
+    withResponse: true,
   });
 
-  collector.on("collect", async (i) => {
-    if (pages.length === 1) {
-      // If there's only one page, then pressing
-      // Previous or Next shouldn't do anything
-      await i.deferUpdate().catch(() => {});
+  if (pages.length === 1) return;
+
+  const message = response.resource?.message ?? await interaction.fetchReply();
+  const collector = message.createMessageComponentCollector({
+    componentType: ComponentType.Button,
+    time: 120_000,
+  });
+
+  collector.on("collect", async (button) => {
+    if (button.user.id !== interaction.user.id) {
+      await button.reply({
+        content: "Only the person who opened this queue can change pages.",
+        flags: MessageFlags.Ephemeral,
+      }).catch(Debug.error);
       return;
     }
-    if (i.user.id !== interaction.user.id) {
-      i.reply({
-        content: `These buttons aren't for you!`,
-        ephemeral: true,
-      }).catch(() => {});
-      return;
-    }
 
-    switch (i.customId) {
-      case "Previous": {
-        page = page > 0 ? --page : pages.length - 1;
-        break;
-      }
-      case "Next": {
-        page = page + 1 < pages.length ? ++page : 0;
-        break;
-      }
-    }
-
-    await i.deferUpdate().catch(() => {});
-    await i
-      .editReply({
-        embeds: [
-          pages[page].setFooter({ text: `Page ${page + 1} / ${pages.length}` }),
-        ],
-        components: [row],
-      })
-      .catch(() => {});
-
+    const direction = button.customId === "Previous" ? -1 : 1;
+    page = (page + direction + pages.length) % pages.length;
     collector.resetTimer();
+    await button.update(renderPage()).catch(Debug.error);
   });
 
   collector.on("end", (_, reason) => {
-    // If the message component collector times out
-    // Then disable the Previous and Next buttons
     if (reason === "time") {
-      const disabledRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-        navigationButtons[0].setDisabled(true),
-        navigationButtons[1].setDisabled(true),
-      );
-      currPage
-        .edit({
-          embeds: [
-            pages[page].setFooter({
-              text: `Page ${page + 1} / ${pages.length}`,
-            }),
-          ],
-          components: [disabledRow],
-        })
-        .catch(() => {});
+      void message.edit(renderPage(true)).catch(Debug.error);
     }
   });
-
-  return currPage;
 }

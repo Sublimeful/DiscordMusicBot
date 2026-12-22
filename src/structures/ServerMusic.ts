@@ -2,17 +2,19 @@ import {
   AudioPlayer,
   AudioPlayerStatus,
   NoSubscriberBehavior,
-  StreamType,
   VoiceConnection,
+  VoiceConnectionStatus,
   createAudioPlayer,
   createAudioResource,
+  entersState,
 } from "@discordjs/voice";
 import ServerQueue from "./ServerQueue.ts";
-import { Song } from "./Song.ts";
+import { Song, YTSong } from "./Song.ts";
 import Debug from "./Debug.ts";
-import { TextChannel } from "discord.js";
+import { SendableChannels } from "discord.js";
 import { MessageType, createEmbed } from "../utils/Message.ts";
 import { getRelatedSongs } from "../utils/functions/music/getRelatedSongs.ts";
+import { getYouTubeErrorMessage } from "../utils/functions/music/getYouTubeErrorMessage.ts";
 
 interface ServerMusicOptions {
   radio: {
@@ -27,12 +29,11 @@ export default class ServerMusic {
   public readonly queue: ServerQueue = new ServerQueue();
   public readonly player: AudioPlayer = createAudioPlayer({
     behaviors: {
-      noSubscriber: NoSubscriberBehavior.Play,
+      noSubscriber: NoSubscriberBehavior.Pause,
     },
   });
   public connection: VoiceConnection | null = null;
-  public currentState: AudioPlayerStatus;
-  public previousState: AudioPlayerStatus;
+  private pendingPlay: symbol | null = null;
   public options: ServerMusicOptions = {
     radio: {
       isOn: false,
@@ -112,34 +113,60 @@ export default class ServerMusic {
    * @returns null
    */
   public stop() {
-    this.player.stop(true);
+    this.pendingPlay = null;
     this.queue.endSession();
+    this.player.stop(true);
   }
 
   /**
    * Immediately plays a song
    * @returns null
    */
-  public play(song: Song) {
-    // This shouldn't happen! Play should always be called when bot is connected to a VC
-    if (!this.connection) {
-      return Debug.error(
-        "'play' function called when the bot is not connected to a voice channel!",
-      );
+  private async play(song: Song) {
+    const connection = this.connection;
+    if (!connection) return;
+
+    const request = Symbol();
+    this.pendingPlay = request;
+    try {
+      await entersState(connection, VoiceConnectionStatus.Ready, 15_000);
+    } catch (error) {
+      if (this.pendingPlay === request) {
+        Debug.error(error);
+        this.destroy();
+        this.announce(MessageType.error, "I couldn't connect to the voice channel.");
+      }
+      return;
     }
 
-    song.getStream().then((stream) => {
-      const resource = createAudioResource(stream.stream, {
-        inlineVolume: true,
-        inputType: StreamType.OggOpus,
-        metadata: song,
-      });
+    if (this.pendingPlay !== request) return;
 
-      if (this.connection) {
-        this.connection.subscribe(this.player);
-        this.player.play(resource);
+    try {
+      const { stream, type } = await song.getStream();
+      if (this.pendingPlay !== request) {
+        stream.destroy();
+        return;
       }
-    });
+
+      try {
+        const resource = createAudioResource(stream, { inputType: type, metadata: song });
+        connection.subscribe(this.player);
+        this.player.play(resource);
+      } catch (error) {
+        stream.destroy();
+        throw error;
+      }
+    } catch (error) {
+      if (this.pendingPlay === request) {
+        Debug.error(error);
+        const providerError = song instanceof YTSong ? getYouTubeErrorMessage(error) : undefined;
+        const message = providerError ?? `Couldn't open the audio stream for ${song.title ?? song.url}.`;
+        this.announce(MessageType.error, message);
+        this.skipSong();
+      }
+    } finally {
+      if (this.pendingPlay === request) this.pendingPlay = null;
+    }
   }
 
   public pause() {
@@ -165,26 +192,33 @@ export default class ServerMusic {
   }
 
   public destroy() {
-    this.connection?.disconnect();
+    const connection = this.connection;
     this.connection = null;
     this.clear();
+    if (connection && connection.state.status !== VoiceConnectionStatus.Destroyed) {
+      connection.destroy();
+    }
   }
 
-  public constructor(public readonly textChannel: TextChannel) {
-    this.currentState = this.player.state.status;
-    this.previousState = this.player.state.status;
+  public announce(type: MessageType, message: string) {
+    void this.textChannel.send({ embeds: [createEmbed(type, message)] }).catch(Debug.error);
+  }
+
+  public constructor(public readonly textChannel: SendableChannels) {
     this.player.on("stateChange", (oldState, newState) => {
-      this.currentState = newState.status;
-      this.previousState = oldState.status;
-      if (newState.status === "playing" && oldState.status !== "paused") {
-        // New song started playing
-        const newSong = this.currentSong!;
-        const message = `Playing: ${newSong.title}`;
-        const embed = createEmbed(MessageType.info, message);
-        textChannel.send({ embeds: [embed] });
+      if (
+        newState.status === AudioPlayerStatus.Playing &&
+        (oldState.status === AudioPlayerStatus.Idle ||
+          oldState.status === AudioPlayerStatus.Buffering ||
+          oldState.resource !== newState.resource)
+      ) {
+        const newSong = this.currentSong;
+        if (!newSong || newState.resource.metadata !== newSong) return;
+        const connection = this.connection;
+        this.announce(MessageType.info, `Playing: ${newSong.title}`);
 
         // If radio mode is on, then add related songs to queue
-        if (this.options.radio.isOn) {
+        if (this.options.radio.isOn && newSong instanceof YTSong) {
           const filterList: Set<string> = new Set();
           if (this.options.radio.suggestUniqueSongs) {
             for (const song of this.songs) {
@@ -197,27 +231,30 @@ export default class ServerMusic {
             this.options.radio.relatedSongsLimit,
             this.options.radio.relatedSongsRandomness,
           ).then((songs) => {
+            if (
+              this.connection !== connection ||
+              this.currentSong !== newSong ||
+              !this.options.radio.isOn ||
+              songs.length === 0
+            ) return;
             this.enqueue(songs);
-
-            const message = `Added: ${songs.length} related songs`;
-            const embed = createEmbed(MessageType.info, message);
-            this.textChannel.send({ embeds: [embed] });
-          });
+            this.announce(MessageType.info, `Added: ${songs.length} related songs`);
+          }).catch(Debug.error);
         }
-      } else if (newState.status === "idle") {
+      } else if (newState.status === AudioPlayerStatus.Idle && !this.pendingPlay) {
         if (this.currentIndex !== -1) {
           // If the state of the music player is EOF, then
           // autoskip should not move on to the first song
           this.skipSong();
         } else if (this.queue.length > 0) {
           // This message should not print when the user executes the Clear command
-          const embed = createEmbed(MessageType.info, `Now at tail of queue`);
-          this.textChannel.send({ embeds: [embed] });
+          this.announce(MessageType.info, "Now at tail of queue");
         }
       }
     });
     this.player.on("error", (error) => {
       Debug.error(error);
+      this.announce(MessageType.error, "Playback failed for the current track.");
     });
   }
 }

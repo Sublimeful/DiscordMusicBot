@@ -1,23 +1,14 @@
-import { Client, VoiceState } from "discord.js";
-import { MessageType, createEmbed } from "../utils/Message.ts";
+import { Client, Events } from "discord.js";
+import { MessageType } from "../utils/Message.ts";
 
 export default (client: Client): void => {
-  client.on(
-    "voiceStateUpdate",
-    async (oldState: VoiceState, newState: VoiceState) => {
-      const music = newState.guild.music;
-      if (!music) return;
-      const oldVC = oldState.channel;
-      const newVC = newState.channel;
-      const oldMember = oldState.member;
-      const botID = client.user?.id;
-      // Disconnected from voice channel
-      if (oldMember?.id === botID && oldVC && !newVC) {
-        music.destroy();
-        const message = `Disconnected from the voice channel, the queue has been deleted`;
-        const embed = createEmbed(MessageType.info, message);
-        music.textChannel.send({ embeds: [embed] });
-      }
-    },
-  );
+  client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+    const music = newState.guild.music;
+    if (!music?.connection || newState.id !== client.user?.id) return;
+
+    if (oldState.channelId && !newState.channelId) {
+      music.destroy();
+      music.announce(MessageType.info, "Disconnected from the voice channel. Queue cleared.");
+    }
+  });
 };

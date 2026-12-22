@@ -1,24 +1,21 @@
 import { SlashCommandBuilder, SlashCommandStringOption } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
 import handleQuery from "../../utils/functions/music/handleQuery.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 
 export default {
   data: new SlashCommandBuilder()
     .setName("play")
-    .setDescription("Plays something from the internet!")
+    .setDescription("Search Audius for music or play a YouTube link")
     .addStringOption(
       new SlashCommandStringOption()
         .setName("query")
-        .setDescription("A search query")
+        .setDescription("Song name, artist, or YouTube link")
         .setRequired(true),
     ),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-
     const interaction = context.interaction;
-    const query = interaction.options.getString("query")!;
+    const query = interaction.options.getString("query", true);
 
-    handleQuery(context, query);
+    return handleQuery(context, query);
   },
 };

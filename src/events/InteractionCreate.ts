@@ -1,41 +1,44 @@
-import { Client, TextChannel } from "discord.js";
+import { Client, Events, MessageFlags } from "discord.js";
 import { CommandsMap } from "../Commands.ts";
 import CommandContext from "../structures/CommandContext.ts";
 import ServerMusic from "../structures/ServerMusic.ts";
 import Debug from "../structures/Debug.ts";
+import { createEmbed, MessageType } from "../utils/Message.ts";
+import { getVoiceChannelError } from "../utils/VoiceChannel.ts";
 
 export default (client: Client): void => {
-  client.on("interactionCreate", (interaction) => {
+  client.on(Events.InteractionCreate, async (interaction) => {
     if (!interaction.isChatInputCommand()) return;
 
-    const command = CommandsMap.get(interaction.commandName);
-
-    if (!command) {
-      return Debug.error(
-        `No command matching ${interaction.commandName} was found.`,
-      );
-    }
-
     try {
-      const context = new CommandContext(interaction);
+      const command = CommandsMap.get(interaction.commandName);
+      if (!command) return;
 
-      if (!context.guild || !context.interaction.channel) {
-        interaction.reply(
-          "Commands must be sent in a server's valid text channel!",
-        );
+      if (!interaction.inCachedGuild() || !interaction.channel?.isSendable()) {
+        await interaction.reply({
+          content: "Use this command in a server channel where I can send messages.",
+          flags: MessageFlags.Ephemeral,
+        });
         return;
       }
 
-      // Create music instance for guild here before any music commands are executed
-      if (!context.guild.music) {
-        context.guild.music = new ServerMusic(
-          context.interaction.channel as TextChannel,
-        );
+      const context = new CommandContext(interaction);
+      const voiceError = getVoiceChannelError(context);
+      if (voiceError) {
+        await interaction.reply({ embeds: [createEmbed(MessageType.error, voiceError)] });
+        return;
       }
 
-      command.execute(context);
+      context.guild.music ??= new ServerMusic(interaction.channel);
+      await command.execute(context);
     } catch (error) {
       Debug.error(`Error while executing ${interaction.commandName}: ${error}`);
+      const content = "Something went wrong while running this command.";
+      if (interaction.deferred && !interaction.replied) {
+        await interaction.editReply({ content }).catch(Debug.error);
+      } else if (!interaction.replied) {
+        await interaction.reply({ content, flags: MessageFlags.Ephemeral }).catch(Debug.error);
+      }
     }
   });
 };

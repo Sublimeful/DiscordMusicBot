@@ -4,7 +4,6 @@ import {
   SlashCommandSubcommandBuilder,
 } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 import {
   MessageType,
   createEmbed,
@@ -47,9 +46,7 @@ export default {
         ),
     ),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-
-    const music = context.guild!.music!;
+    const music = context.guild.music!;
 
     if (context.interaction.options.getSubcommand() === "singular") {
       const index = context.interaction.options.getInteger("index")! - 1;
@@ -85,7 +82,7 @@ export default {
         (song, index) => `${index + 1}: [${song.title}](${song.url})`,
       );
 
-      createStringListPagination(
+      return createStringListPagination(
         context.interaction,
         stringList,
         "Removed Songs",

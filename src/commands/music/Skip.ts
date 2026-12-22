@@ -1,6 +1,5 @@
 import { SlashCommandBuilder } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 import { MessageType, createEmbed } from "../../utils/Message.ts";
 
 export default {
@@ -8,9 +7,7 @@ export default {
     .setName("skip")
     .setDescription("Skips the current song!"),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-
-    const music = context.guild!.music!;
+    const music = context.guild.music!;
     const skippedSong = music.skipSong();
 
     if (skippedSong) {

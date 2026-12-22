@@ -1,39 +1,45 @@
 import CommandContext from "../../../structures/CommandContext.ts";
+import Debug from "../../../structures/Debug.ts";
 import { getSongsFromQuery } from "./getSongsFromQuery.ts";
 import { MessageType, createEmbed } from "../../Message.ts";
-import { joinVC } from "../../VoiceChannel.ts";
+import { getVoiceChannelError, joinVC } from "../../VoiceChannel.ts";
 
 export default async function handleQuery(
   context: CommandContext,
   query: string,
 ) {
-  // These 3 things must be truthy
-  const voiceChannel = context.voiceChannel!;
-  const guild = context.guild!;
+  const { guild, interaction } = context;
   const music = guild.music!;
 
-  // Search query and get songs
-  const songs = await getSongsFromQuery(query);
-
-  if (songs.length > 0) {
-    music.enqueue(songs);
-
-    const message = `Added: ${songs.length} songs`;
-    const embed = createEmbed(MessageType.info, message);
-    context.interaction.reply({ embeds: [embed] });
-  } else {
-    const message = `Error: No songs were found`;
-    const embed = createEmbed(MessageType.error, message);
-    return context.interaction.reply({ embeds: [embed] });
+  await interaction.deferReply();
+  const result = await getSongsFromQuery(query);
+  if ("error" in result) {
+    return interaction.editReply({
+      embeds: [createEmbed(MessageType.error, result.error)],
+    });
+  }
+  const { songs, source } = result;
+  if (songs.length === 0) {
+    return interaction.editReply({
+      embeds: [createEmbed(MessageType.error, `No playable songs found on ${source}.`)],
+    });
   }
 
-  if (music.currentIndex !== -1) return; // Only play song when queue is at it's EOF state
-
-  try {
-    // try joining the Voice Channel the user who ran the command is in
-    music.connection = joinVC(guild, voiceChannel);
-    music.jumpSong(music.songs.length - songs.length); // Jump to the first song of the added songs
-  } catch (error) {
-    music.destroy();
+  const voiceError = getVoiceChannelError(context);
+  if (voiceError) {
+    return interaction.editReply({
+      embeds: [createEmbed(MessageType.error, voiceError)],
+    });
   }
+
+  const voiceChannel = context.voiceChannel!;
+  music.connection ??= joinVC(guild, voiceChannel).on("error", Debug.error);
+
+  const firstAddedIndex = music.songs.length;
+  music.enqueue(songs);
+  if (music.currentIndex === -1) music.jumpSong(firstAddedIndex);
+
+  const embed = createEmbed(MessageType.info, `Added ${songs.length} from ${source}`);
+  if (songs.length === 1) embed.setDescription(songs[0].title ?? songs[0].url);
+  return interaction.editReply({ embeds: [embed] });
 }

@@ -1,0 +1,6 @@
+services:
+  discord-music-bot:
+    build: .
+    env_file: .env
+    init: true
+    restart: unless-stopped

@@ -1,6 +1,5 @@
 import { SlashCommandBuilder } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 import { createStringListPagination } from "../../utils/Message.ts";
 
 export default {
@@ -8,9 +7,7 @@ export default {
     .setName("queue")
     .setDescription("Displays the current queue"),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-
-    const music = context.guild!.music!;
+    const music = context.guild.music!;
     const songs = music.songs;
     const songsPerPage = 5;
 
@@ -24,7 +21,7 @@ export default {
         ? 0
         : Math.floor(music.currentIndex / songsPerPage);
 
-    createStringListPagination(
+    return createStringListPagination(
       context.interaction,
       stringList,
       "Queue",

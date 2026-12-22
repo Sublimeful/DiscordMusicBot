@@ -5,14 +5,13 @@ import {
   SlashCommandSubcommandBuilder,
 } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 import { MessageType, createEmbed } from "../../utils/Message.ts";
 
 export default {
   data: new SlashCommandBuilder()
     .setName("radio")
     .setDescription(
-      "Radio mode adds related songs to the queue, songs that are already in the queue will not be added",
+      "Automatically queue related songs after YouTube tracks",
     )
     .addSubcommand(
       new SlashCommandSubcommandBuilder()
@@ -56,10 +55,8 @@ export default {
         ),
     ),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-
     const interaction = context.interaction;
-    const music = context.guild!.music!;
+    const music = context.guild.music!;
 
     let embed = createEmbed(MessageType.info, "Please type a valid command!");
 

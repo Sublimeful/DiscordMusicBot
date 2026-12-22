@@ -1,6 +1,5 @@
 import { SlashCommandBuilder } from "discord.js";
 import CommandContext from "../../structures/CommandContext.ts";
-import { inVC, sameVC, validVC } from "../../utils/VoiceChannel.ts";
 import { MessageType, createEmbed } from "../../utils/Message.ts";
 
 export default {
@@ -8,8 +7,7 @@ export default {
     .setName("clear")
     .setDescription("Clears the queue"),
   execute(context: CommandContext) {
-    if (!inVC(context) || !sameVC(context) || !validVC(context)) return;
-    context.guild!.music!.clear();
+    context.guild.music!.clear();
     const embed = createEmbed(MessageType.info, "Queue has been cleared");
     return context.interaction.reply({ embeds: [embed] });
   },

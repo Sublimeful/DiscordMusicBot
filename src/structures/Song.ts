@@ -1,20 +1,16 @@
-import { YouTubeVideo } from "play-dl";
+import { StreamType } from "@discordjs/voice";
+import type { Readable } from "node:stream";
+import type { YouTubeVideo } from "play-dl";
 import { stream } from "play-dl";
 
 export abstract class Song {
-  public constructor(protected info: YouTubeVideo) {}
-
   public abstract get title(): string | undefined;
 
   public abstract get url(): string;
 
   public abstract get id(): string;
 
-  public abstract toString(): string;
-
-  public async getStream() {
-    return stream(this.url);
-  }
+  public abstract getStream(): Promise<{ stream: Readable; type: StreamType }>;
 }
 
 export class YTSong extends Song {
@@ -30,15 +26,14 @@ export class YTSong extends Song {
     return this.info.id || this.url;
   }
 
-  public constructor(info: YouTubeVideo) {
-    super(info);
+  public constructor(private readonly info: YouTubeVideo) {
+    super();
   }
 
-  public toString(): string {
-    return `
-New Song:
-  URL: ${this.url}
-  Title: ${this.title}
-    `;
+  public async getStream() {
+    const audio = await stream(this.url);
+    const sourceType: string = audio.type;
+    const type = Object.values(StreamType).find((value) => value === sourceType);
+    return { stream: audio.stream, type: type ?? StreamType.Arbitrary };
   }
 }
