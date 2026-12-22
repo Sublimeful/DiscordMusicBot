@@ -8,7 +8,7 @@ Create a `.env` file with `TOKEN` and `CLIENTID` from the Discord Developer Port
 
 ```sh
 docker compose up -d --build
-docker compose logs -f discord-music-bot
+docker compose logs -f music
 ```
 
 The image includes yt-dlp. To update it, run `docker compose build --pull --no-cache` and then `docker compose up -d`.
