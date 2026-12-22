@@ -2,16 +2,17 @@
 
 A Discord music bot with slash commands for YouTube search, YouTube links, queue management, and YouTube radio mode.
 
-## Docker Compose
+## Docker
 
 Create a `.env` file with `TOKEN` and `CLIENTID` from the Discord Developer Portal, then run:
 
 ```sh
-docker compose up -d --build
-docker compose logs -f music
+docker build -t discordmusicbot .
+docker run --detach --name discordmusicbot --env-file .env --init --restart unless-stopped discordmusicbot
+docker logs -f discordmusicbot
 ```
 
-The image includes yt-dlp. To update it, run `docker compose build --pull --no-cache` and then `docker compose up -d`.
+The image includes yt-dlp. To update it, run `docker build --pull --no-cache -t discordmusicbot .`, stop and remove the existing container with `docker stop discordmusicbot` and `docker rm discordmusicbot`, then run the `docker run` command again.
 
 ## Run directly
 
